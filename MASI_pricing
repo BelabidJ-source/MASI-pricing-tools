@@ -1,0 +1,94 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy.stats import norm
+from google.colab import files
+
+# ---------------------------
+# Upload the Excel file
+# ---------------------------
+uploaded = files.upload()
+file_name = list(uploaded.keys())[0]
+
+# ---------------------------
+# Load Excel file
+# ---------------------------
+def load_data(file_path):
+    df = pd.read_excel(file_path)
+    df['Date'] = pd.to_datetime(df['Date'])
+    df.set_index('Date', inplace=True)
+    return df
+
+# ---------------------------
+# Monte Carlo Simulation
+# ---------------------------
+def monte_carlo_simulation(prices, num_days, num_simulations=1000):
+    log_returns = np.log(prices / prices.shift(1)).dropna()
+    mu = log_returns.mean()
+    sigma = log_returns.std()
+    
+    last_price = prices.iloc[-1]
+    simulated_prices = np.zeros((num_days, num_simulations))
+    
+    for i in range(num_simulations):
+        shocks = norm.ppf(np.random.rand(num_days)) * sigma + mu
+        simulated_prices[:, i] = last_price * np.exp(np.cumsum(shocks))
+    
+    return simulated_prices
+
+# ---------------------------
+# Plot results
+# ---------------------------
+def plot_results(prices, simulated_prices, prediction_days):
+    plt.figure(figsize=(12, 6))
+    
+    # Historical prices
+    plt.plot(prices.index, prices.values, 'b', label='Données réelles')
+    
+    # Monte Carlo prediction (moyenne)
+    plt.plot(prediction_days, simulated_prices.mean(axis=1), 'r--', label='Prédiction Monte Carlo')
+    
+    plt.xlabel('Date')
+    plt.ylabel('Prix')
+    plt.title('Prévision du prix de l’action avec Monte Carlo (BVC)')
+    plt.legend()
+    plt.grid()
+    plt.show()
+
+# ---------------------------
+# Main Execution
+# ---------------------------
+def main(file_path):
+    df = load_data(file_path)
+    prices = df['Close']  # Assumer que la colonne s'appelle "Close"
+    
+    # Jours fériés marocains (à adapter si nécessaire)
+    jours_feries = pd.to_datetime([
+        # 2025
+        "2025-01-01", "2025-05-01", "2025-07-30", "2025-08-14", "2025-11-06", "2025-11-18",
+        # 2026
+        "2026-01-01", "2026-05-01", "2026-07-30", "2026-08-14", "2026-11-06", "2026-11-18"
+    ])
+    
+    # Jours de bourse entre 22 août 2025 et fin 2026 (hors samedis, dimanches et jours fériés)
+    prediction_days = pd.bdate_range(start="2025-08-22", end="2026-12-31").difference(jours_feries)
+    
+    # Simulation Monte Carlo
+    simulated_prices = monte_carlo_simulation(prices, num_days=len(prediction_days))
+    
+    # Affichage graphique
+    plot_results(prices, simulated_prices, prediction_days)
+    
+    # Résultats en DataFrame
+    predictions = pd.DataFrame({
+        'Date': prediction_days,
+        'Predicted Price': simulated_prices.mean(axis=1)
+    })
+    
+    print(predictions)
+    return predictions
+
+# ---------------------------
+# Run
+# ---------------------------
+predictions = main(file_name)
